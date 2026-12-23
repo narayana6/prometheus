@@ -87,88 +87,174 @@ systemctl start node_exporter
 
 
 
-12/
+# Prometheus & Grafana on AWS EC2
+## Complete Installation, Configuration, Monitoring & Troubleshooting Guide
 
-# Prometheus & Grafana – AWS EC2 Monitoring Project
+**Project:** Centralized EC2 Monitoring  
+**Cloud:** AWS  
+**Region:** us-east-1  
+**OS:** Amazon Linux 2023  
+**Monitoring stack:** Prometheus + Node Exporter + Grafana + Alertmanager
 
-## 1. Project Overview
+---
 
-This project monitors two AWS EC2 Linux instances using Prometheus, Node Exporter and Grafana.
+# 1. Project Architecture
 
-### Architecture
+## Objective
+
+Build centralized monitoring for multiple AWS EC2 Linux instances using Prometheus and Grafana.
+
+The monitoring server collects metrics from monitored EC2 instances, evaluates alerting rules, and displays system health through Grafana dashboards.
 
 ```text
-             AWS EC2 Environment
+                  AWS CLOUD
+              Region: us-east-1
 
-  EC2 - Node 1                 EC2 - Node 2
-  Node Exporter                Node Exporter
-  Port 9100                    Port 9100
-       |                            |
-       +-------------+--------------+
-                     |
-                     v
-          Monitoring EC2 Instance
-              Prometheus
-              Port 9090
-                     |
-             +-------+-------+
-             |               |
-             v               v
-         Grafana         Alertmanager
-         Port 3000        Port 9093
-             |               |
-       Dashboards       Email notifications
+       +----------------+  +----------------+
+       |   EC2 Node 1   |  |   EC2 Node 2   |
+       |                |  |                |
+       | Node Exporter  |  | Node Exporter  |
+       | Port: 9100     |  | Port: 9100     |
+       +-------+--------+  +-------+--------+
+               |                   |
+               +---------+---------+
+                         |
+                         v
+             +------------------------+
+             |    Monitoring EC2      |
+             |                        |
+             |     Prometheus        |
+             |       :9090           |
+             |          |             |
+             |    Alertmanager       |
+             |       :9093           |
+             |                        |
+             |       Grafana         |
+             |       :3000           |
+             +------------------------+
+                         |
+                         v
+                Monitoring Dashboard
+                  and Notifications
 ```
 
-### EC2 infrastructure
+## Component responsibilities
 
-| Component | Details |
+| Component | Responsibility |
 |---|---|
-| Cloud | AWS |
-| Region | us-east-1 |
-| Monitoring EC2 | 3.238.38.61 |
-| Monitoring private IP | 172.31.14.176 |
-| Instance type | t3.small |
-| Operating system | Amazon Linux |
-| Prometheus | Port 9090 |
-| Grafana | Port 3000 |
-| Alertmanager | Port 9093 |
-| Node Exporter | Port 9100 |
+| Prometheus | Metrics collection and time-series storage |
+| Node Exporter | Linux system metrics |
+| Grafana | Dashboards and visualization |
+| Alertmanager | Alert grouping, routing and notifications |
+| Amazon SES | Optional AWS email notification service |
 
-## 2. Components and responsibilities
+---
 
-### Prometheus
-- Collects metrics from EC2 instances.
-- Stores time-series monitoring data.
-- Uses PromQL for queries.
-- Evaluates alerting rules.
+# 2. EC2 Infrastructure Details
 
-### Node Exporter
-- Installed on monitored Linux EC2 instances.
-- Exposes CPU, memory, disk and network metrics.
-- Runs on port 9100.
+| Server | Role | Port |
+|---|---|---|
+| Monitoring EC2 | Prometheus, Grafana, Alertmanager | 9090, 3000, 9093 |
+| Node 1 | Node Exporter | 9100 |
+| Node 2 | Node Exporter | 9100 |
 
-### Grafana
-- Visualizes Prometheus metrics.
-- Creates monitoring dashboards.
-- Displays CPU, memory, disk and network utilization.
+### Monitoring EC2
 
-### Alertmanager
-- Receives alerts from Prometheus.
-- Groups and routes alerts.
-- Sends notifications through configured receivers.
+```text
+Public IP: 3.238.38.61
+Private IP: 172.31.14.176
+Instance type: t3.small
+```
 
-## 3. Install Node Exporter on both EC2 instances
+Use private IP addresses for Node Exporter scrape targets whenever possible.
+
+---
+
+# 3. Installation Directory Structure
+
+## Prometheus
+
+Installation directory:
+
+```text
+/opt/prometheus/
+```
+
+```text
+/opt/prometheus/
+├── prometheus
+├── promtool
+├── prometheus.yml
+├── alert_rules.yml
+├── consoles/
+└── console_libraries/
+```
+
+## Alertmanager
+
+Installation directory:
+
+```text
+/opt/alertmanager/
+```
+
+```text
+/opt/alertmanager/
+├── alertmanager
+├── amtool
+└── alertmanager.yml
+```
+
+## Node Exporter
+
+```text
+/usr/local/bin/node_exporter
+```
+
+Systemd service:
+
+```text
+/etc/systemd/system/node_exporter.service
+```
+
+## Grafana
+
+Grafana is installed through the RPM repository.
+
+Important paths:
+
+```text
+/etc/grafana/
+/var/lib/grafana/
+/var/log/grafana/
+/etc/yum.repos.d/grafana.repo
+```
+
+## Inspect all installation directories
+
+```bash
+ls -lah /opt/
+
+ls -lah /opt/prometheus/
+
+ls -lah /opt/alertmanager/
+
+ls -lah /etc/grafana/
+```
+
+---
+
+# 4. Node Exporter Installation
 
 Perform these steps on Node 1 and Node 2.
 
-### Create a service user
+## Step 1: Create service user
 
 ```bash
 sudo useradd --no-create-home --shell /sbin/nologin node_exporter
 ```
 
-### Download Node Exporter
+## Step 2: Download Node Exporter
 
 ```bash
 cd /tmp
@@ -176,13 +262,13 @@ cd /tmp
 wget https://github.com/prometheus/node_exporter/releases/download/v1.10.2/node_exporter-1.10.2.linux-amd64.tar.gz
 ```
 
-### Extract
+## Step 3: Extract package
 
 ```bash
 tar -xvf node_exporter-1.10.2.linux-amd64.tar.gz
 ```
 
-### Copy binary
+## Step 4: Copy binary
 
 ```bash
 sudo cp node_exporter-1.10.2.linux-amd64/node_exporter /usr/local/bin/
@@ -190,13 +276,13 @@ sudo cp node_exporter-1.10.2.linux-amd64/node_exporter /usr/local/bin/
 sudo chown node_exporter:node_exporter /usr/local/bin/node_exporter
 ```
 
-### Create systemd service
+## Step 5: Create systemd service
 
 ```bash
 sudo vi /etc/systemd/system/node_exporter.service
 ```
 
-Add:
+Configuration:
 
 ```ini
 [Unit]
@@ -215,7 +301,7 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
-### Start service
+## Step 6: Start service
 
 ```bash
 sudo systemctl daemon-reload
@@ -223,84 +309,89 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now node_exporter
 ```
 
-### Verify
+## Step 7: Verify service
 
 ```bash
 sudo systemctl status node_exporter --no-pager
 ```
 
-Check metrics:
+## Step 8: Verify metrics
 
 ```bash
 curl http://localhost:9100/metrics
 ```
 
-Expected: Prometheus-format metrics such as:
+Expected metric examples:
 
 ```text
 node_cpu_seconds_total
 node_memory_MemAvailable_bytes
+node_memory_MemTotal_bytes
 node_filesystem_size_bytes
 node_network_receive_bytes_total
 ```
 
-Repeat on both monitored EC2 instances.
+---
 
-## 4. Configure AWS Security Groups
+# 5. AWS Security Group Configuration
 
-Monitoring EC2 security group:
+Security groups must allow communication between the monitoring server and monitored instances.
 
-| Port | Source | Purpose |
-|---|---|---|
-| 9090 | Your public IP | Prometheus UI |
-| 3000 | Your public IP | Grafana UI |
-| 9093 | Your public IP | Alertmanager UI |
-
-Node 1 and Node 2 security groups:
+## Monitoring EC2 security group
 
 | Port | Source | Purpose |
 |---|---|---|
-| 9100 | Monitoring EC2 security group | Node Exporter metrics |
+| 22 | Admin IP | SSH |
+| 9090 | Admin IP | Prometheus UI |
+| 3000 | Admin IP | Grafana UI |
+| 9093 | Admin IP | Alertmanager UI |
 
-Important:
-- Do not expose Node Exporter port 9100 to the entire internet.
-- Prefer private IP addresses for Prometheus scrape targets.
-- Do not expose monitoring UIs to `0.0.0.0/0`.
-- Use SSH tunnels or restricted security group rules for administrative access.
+## Node 1 and Node 2 security groups
 
-## 5. Install Prometheus on Monitoring EC2
+| Port | Source | Purpose |
+|---|---|---|
+| 22 | Admin IP | SSH |
+| 9100 | Monitoring EC2 security group | Node Exporter |
 
-Prometheus installation directory:
+**Security best practice:**
 
-```text
-/opt/prometheus
-```
+Never expose ports 9100, 9090, 3000 or 9093 to the entire internet. Restrict access to trusted sources.
 
-Binary:
+---
 
-```text
-/opt/prometheus/prometheus
-```
+# 6. Prometheus Installation and Configuration
 
-Configuration:
+Installation directory:
 
 ```text
-/opt/prometheus/prometheus.yml
+/opt/prometheus/
 ```
 
-### Verify existing installation
+## Step 1: Verify Prometheus installation
 
 ```bash
 ls -l /opt/prometheus/
 ```
 
-Check service:
+## Step 2: Check systemd service
 
 ```bash
-sudo systemctl status prometheus --no-pager
+sudo systemctl cat prometheus
 ```
 
-### Prometheus configuration
+Expected service command:
+
+```ini
+ExecStart=/opt/prometheus/prometheus --config.file=/opt/prometheus/prometheus.yml
+```
+
+## Step 3: Configure Prometheus
+
+File:
+
+```text
+/opt/prometheus/prometheus.yml
+```
 
 Edit:
 
@@ -308,7 +399,7 @@ Edit:
 sudo vi /opt/prometheus/prometheus.yml
 ```
 
-Example configuration:
+Configuration:
 
 ```yaml
 global:
@@ -342,9 +433,22 @@ scrape_configs:
           - "NODE-2-PRIVATE-IP:9100"
 ```
 
-Replace the two placeholders with the actual private IP addresses of Node 1 and Node 2.
+Replace placeholders with the actual private IP addresses.
 
-### Validate configuration
+## Step 4: Understand configuration parameters
+
+| Parameter | Description |
+|---|---|
+| global | Global Prometheus settings |
+| scrape_interval | How frequently metrics are collected |
+| evaluation_interval | How frequently alert rules are evaluated |
+| rule_files | External alert rule files |
+| alerting | Alertmanager integration |
+| scrape_configs | Target monitoring configuration |
+| job_name | Monitoring job identification |
+| targets | IP address and port of monitored systems |
+
+## Step 5: Validate configuration
 
 ```bash
 sudo /opt/prometheus/promtool check config /opt/prometheus/prometheus.yml
@@ -356,74 +460,76 @@ Expected:
 SUCCESS
 ```
 
-### Restart Prometheus
+## Step 6: Restart Prometheus
 
 ```bash
 sudo systemctl restart prometheus
 ```
 
-Check:
+## Step 7: Verify service
 
 ```bash
 sudo systemctl status prometheus --no-pager
 ```
 
-### Access Prometheus
+---
 
-```text
-http://MONITORING-EC2-PUBLIC-IP:9090
-```
-
-## 6. Verify Prometheus Targets
+# 7. Prometheus Targets Verification
 
 Open:
 
 ```text
-http://MONITORING-EC2-PUBLIC-IP:9090/targets
+http://MONITORING-PUBLIC-IP:9090/targets
 ```
 
 Expected:
 
-| Target | Health |
+| Job | Health |
 |---|---|
 | prometheus | UP |
 | node-1 | UP |
 | node-2 | UP |
 
-### Check through API
+## Check target status through API
 
 ```bash
 curl -s http://localhost:9090/api/v1/targets | python3 -m json.tool
 ```
 
-### Check through PromQL
-
-Open Prometheus Graph:
-
-```text
-http://MONITORING-EC2-PUBLIC-IP:9090/graph
-```
-
-Query:
+## Check using PromQL
 
 ```promql
 up
 ```
 
-Expected:
+Interpretation:
 
 ```text
-prometheus = 1
-node-1 = 1
-node-2 = 1
+1 = Target is UP
+0 = Target is DOWN
 ```
 
-Meaning:
+Check only EC2 instances:
 
-- `1` = Target is reachable.
-- `0` = Target scrape failed.
+```promql
+up{job=~"node-.*"}
+```
 
-## 7. Prometheus Alert Rules
+Check failed targets:
+
+```promql
+up{job=~"node-.*"} == 0
+```
+
+---
+
+# 8. Prometheus Alert Rules
+
+File:
+
+```text
+/opt/prometheus/alert_rules.yml
+```
 
 Create:
 
@@ -431,14 +537,14 @@ Create:
 sudo vi /opt/prometheus/alert_rules.yml
 ```
 
-### Instance Down Alert
+## Alert 1: Instance Down
 
 ```yaml
 groups:
 - name: InstanceDown
   rules:
   - alert: InstanceDownAlert
-    expr: up < 1
+    expr: up{job=~"node-.*"} == 0
     for: 1m
     labels:
       severity: critical
@@ -447,55 +553,205 @@ groups:
       description: "Prometheus cannot scrape {{ $labels.instance }}"
 ```
 
-### CPU Utilization Alert
+## Alert 2: High CPU Utilization
 
 ```yaml
 - name: CPUUtilisationHigh
   rules:
   - alert: CPUUtilisationHigh
-    expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]) * 100)) > 0.01
-    for: 1m
+    expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+    for: 5m
     labels:
       severity: critical
     annotations:
-      summary: "CPU Utilisation is high"
+      summary: "CPU utilization is high"
+      description: "CPU utilization is above 80% on {{ $labels.instance }}"
 ```
 
-Note: `0.01` is a deliberately low threshold for lab testing. For real monitoring, use a suitable threshold such as 80%.
+For testing, use a deliberately low CPU threshold such as `0.01`, then restore a production threshold.
 
-### Validate rules
+## Validate alert rules
 
 ```bash
 sudo /opt/prometheus/promtool check rules /opt/prometheus/alert_rules.yml
 ```
 
-Validate complete configuration:
+## Validate complete configuration
 
 ```bash
 sudo /opt/prometheus/promtool check config /opt/prometheus/prometheus.yml
 ```
 
-Restart:
+## Restart Prometheus
 
 ```bash
 sudo systemctl restart prometheus
 ```
 
-### Verify alerts
+## Check rules
 
 ```text
-http://MONITORING-EC2-PUBLIC-IP:9090/alerts
+http://MONITORING-PUBLIC-IP:9090/rules
 ```
+
+## Check alerts
 
 ```text
-http://MONITORING-EC2-PUBLIC-IP:9090/rules
+http://MONITORING-PUBLIC-IP:9090/alerts
 ```
 
-## 8. Install Grafana
+---
 
-Grafana is installed on the Monitoring EC2 instance.
+# 9. Alertmanager Installation and Configuration
 
-### Create repository
+Installation directory:
+
+```text
+/opt/alertmanager/
+```
+
+## Check service
+
+```bash
+sudo systemctl status alertmanager --no-pager
+```
+
+## Configuration file
+
+```text
+/opt/alertmanager/alertmanager.yml
+```
+
+Edit:
+
+```bash
+sudo vi /opt/alertmanager/alertmanager.yml
+```
+
+Example basic routing configuration:
+
+```yaml
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default-receiver
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: default-receiver
+```
+
+## Validate Alertmanager configuration
+
+```bash
+sudo /opt/alertmanager/amtool check-config /opt/alertmanager/alertmanager.yml
+```
+
+## Restart Alertmanager
+
+```bash
+sudo systemctl restart alertmanager
+```
+
+## Verify health
+
+```bash
+curl http://localhost:9093/-/healthy
+```
+
+Expected:
+
+```text
+Healthy
+```
+
+## View alerts
+
+```bash
+curl -s http://localhost:9093/api/v2/alerts | python3 -m json.tool
+```
+
+UI:
+
+```text
+http://MONITORING-PUBLIC-IP:9093
+```
+
+---
+
+# 10. Amazon SES Email Integration (Optional)
+
+Amazon SES can be used instead of Gmail SMTP.
+
+General procedure:
+
+1. Open Amazon SES in AWS.
+2. Select `us-east-1`.
+3. Verify sender identity.
+4. Check whether SES account is in Sandbox or Production.
+5. Verify recipients if still in Sandbox.
+6. Create SES SMTP credentials.
+7. Configure Alertmanager SMTP settings.
+8. Validate configuration.
+9. Restart Alertmanager.
+10. Test a fresh alert notification.
+
+SMTP endpoint:
+
+```text
+email-smtp.us-east-1.amazonaws.com
+```
+
+SMTP port:
+
+```text
+587
+```
+
+Example configuration:
+
+```yaml
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: 'email-smtp.us-east-1.amazonaws.com:587'
+  smtp_from: 'verified-sender@example.com'
+  smtp_auth_username: 'SES_SMTP_USERNAME'
+  smtp_auth_password: 'SES_SMTP_PASSWORD'
+  smtp_require_tls: true
+
+route:
+  receiver: email-alerts
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: email-alerts
+    email_configs:
+      - to: 'verified-recipient@example.com'
+        send_resolved: true
+```
+
+Important:
+
+- SES SMTP credentials are not Gmail passwords.
+- SES SMTP credentials are not ordinary AWS access keys.
+- Keep credentials out of GitHub.
+- Sandbox accounts can only send to verified recipients.
+- Request production access when required.
+
+---
+
+# 11. Grafana Installation
+
+Grafana runs on the monitoring EC2.
+
+## Step 1: Create Grafana repository
 
 ```bash
 sudo tee /etc/yum.repos.d/grafana.repo <<'EOF'
@@ -509,13 +765,13 @@ gpgkey=https://rpm.grafana.com/gpg.key
 EOF
 ```
 
-### Install
+## Step 2: Install
 
 ```bash
 sudo dnf install grafana -y
 ```
 
-### Enable and start
+## Step 3: Enable service
 
 ```bash
 sudo systemctl daemon-reload
@@ -525,349 +781,420 @@ sudo systemctl enable grafana-server
 sudo systemctl start grafana-server
 ```
 
-### Verify
+## Step 4: Verify
 
 ```bash
 sudo systemctl status grafana-server --no-pager
 ```
 
-### Access Grafana
+## Step 5: Access UI
 
 ```text
-http://MONITORING-EC2-PUBLIC-IP:3000
+http://MONITORING-PUBLIC-IP:3000
 ```
 
-Default login:
+Default credentials:
 
 ```text
 Username: admin
 Password: admin
 ```
 
-Change the default password when prompted.
+Change the password after the first login.
 
-## 9. Configure Prometheus as Grafana Data Source
+---
 
-In Grafana:
+# 12. Configure Prometheus Data Source in Grafana
 
-1. Open Connections.
-2. Select Data sources.
-3. Click Add data source.
-4. Select Prometheus.
-5. Enter the Prometheus server URL.
+Steps:
+
+1. Login to Grafana.
+2. Navigate to Connections.
+3. Open Data sources.
+4. Click Add data source.
+5. Select Prometheus.
+6. Enter server URL:
 
 ```text
 http://localhost:9090
 ```
 
-6. Click Save & test.
+7. Click Save & test.
 
-Expected:
+Expected result:
 
 ```text
 Successfully queried the Prometheus API.
 ```
 
-Important: This localhost URL works because Grafana and Prometheus are installed on the same EC2 host.
+---
 
-## 10. Import Node Exporter Dashboard
+# 13. Import Grafana Dashboard
 
-In Grafana:
-
-1. Open Dashboards.
-2. Select New.
-3. Click Import.
-4. Enter dashboard ID:
+Dashboard ID:
 
 ```text
 1860
 ```
 
+Steps:
+
+1. Open Grafana.
+2. Navigate to Dashboards.
+3. Click New → Import.
+4. Enter `1860`.
 5. Click Load.
-6. Select the Prometheus data source.
+6. Select Prometheus data source.
 7. Click Import.
 
-The Node Exporter Full dashboard displays:
+Dashboard panels include:
 
 - CPU utilization
-- Memory usage
-- Disk utilization
+- Memory utilization
+- Disk usage
+- Network throughput
 - Filesystem information
-- Network traffic
 - System uptime
 
-Select each EC2 instance using the Instance dropdown.
+Select Node 1 and Node 2 using the dashboard Instance dropdown.
 
-## 11. Important PromQL Queries
+---
 
-### Check all targets
+# 14. Important PromQL Queries
+
+## Target availability
 
 ```promql
 up
 ```
 
-### Check only EC2 targets
-
-```promql
-up{job=~"node-.*"}
-```
-
-### CPU utilization percentage
+## CPU utilization
 
 ```promql
 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
 ```
 
-### Memory utilization percentage
+## Memory utilization
 
 ```promql
 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
 ```
 
-### Available memory
+## Available memory
 
 ```promql
 node_memory_MemAvailable_bytes
 ```
 
-### Disk utilization percentage
+## Disk utilization
 
 ```promql
-100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})
+100 * (1 - node_filesystem_avail_bytes / node_filesystem_size_bytes)
 ```
 
-### Network received bytes per second
+## Network receive rate
 
 ```promql
 rate(node_network_receive_bytes_total[5m])
 ```
 
-### Network transmitted bytes per second
+## Network transmit rate
 
 ```promql
 rate(node_network_transmit_bytes_total[5m])
 ```
 
-### System uptime in seconds
+## System uptime
 
 ```promql
 node_time_seconds - node_boot_time_seconds
 ```
 
-## 12. Alertmanager Integration
+---
 
-Alertmanager installation:
+# 15. Troubleshooting Guide
 
-```text
-/opt/alertmanager
-```
+## Problem 1: Prometheus target DOWN
 
-Configuration:
-
-```text
-/opt/alertmanager/alertmanager.yml
-```
-
-Service:
-
-```bash
-sudo systemctl status alertmanager --no-pager
-```
-
-Health check:
-
-```bash
-curl http://localhost:9093/-/healthy
-```
-
-Expected:
-
-```text
-Healthy
-```
-
-### Verify Prometheus to Alertmanager integration
-
-```bash
-curl -s http://localhost:9093/api/v2/alerts
-```
-
-Check Alertmanager UI:
-
-```text
-http://MONITORING-EC2-PUBLIC-IP:9093
-```
-
-Email notifications require valid SMTP credentials. If using Amazon SES, configure SES SMTP credentials separately; they are not the same as Gmail credentials or AWS access keys.
-
-## 13. Troubleshooting Commands
-
-### Prometheus service
-
-```bash
-sudo systemctl status prometheus --no-pager
-sudo journalctl -u prometheus -n 100 --no-pager
-```
-
-### Grafana service
-
-```bash
-sudo systemctl status grafana-server --no-pager
-sudo journalctl -u grafana-server -n 100 --no-pager
-```
-
-### Node Exporter service
-
-```bash
-sudo systemctl status node_exporter --no-pager
-sudo journalctl -u node_exporter -n 100 --no-pager
-```
-
-### Alertmanager service
-
-```bash
-sudo systemctl status alertmanager --no-pager
-sudo journalctl -u alertmanager -n 100 --no-pager
-```
-
-### Check listening ports
-
-```bash
-sudo ss -lntp
-```
-
-### Check Node Exporter locally
-
-```bash
-curl -I http://localhost:9100/metrics
-```
-
-### Check Node Exporter remotely from Monitoring EC2
+Check:
 
 ```bash
 curl -I http://NODE-PRIVATE-IP:9100/metrics
 ```
 
-### Common errors
-
-| Error | Possible cause |
-|---|---|
-| Connection refused | Node Exporter stopped or not listening on the expected address/port |
-| Connection timed out | Security group, network ACL or routing issue |
-| Target DOWN | Prometheus cannot scrape target |
-| Grafana no data | Incorrect data source or PromQL query |
-| Dashboard empty | Target is down or required metrics are missing |
-| Email not received | SMTP credentials, SES sandbox, recipient verification or notification routing |
-
-## 14. Test Instance Down Alert
-
-On one monitored EC2 instance:
+On the monitored EC2:
 
 ```bash
-sudo systemctl stop node_exporter
+sudo systemctl status node_exporter --no-pager
 ```
 
-Wait for Prometheus to detect the failure.
-
-Check:
-
-```promql
-up{job="node-1"}
-```
-
-Expected:
-
-```text
-0
-```
-
-Check:
-
-```text
-http://MONITORING-EC2-PUBLIC-IP:9090/alerts
-```
-
-The InstanceDownAlert should become firing after its configured `for: 1m` period.
-
-Restore Node Exporter:
+Check listening port:
 
 ```bash
-sudo systemctl start node_exporter
+sudo ss -lntp | grep 9100
+```
+
+Possible causes:
+
+- Node Exporter stopped.
+- Incorrect target IP.
+- Security group missing TCP 9100 ingress.
+- Incorrect network route.
+- Exporter listening on a different address.
+
+## Problem 2: Connection refused
+
+Example:
+
+```text
+dial tcp: connect: connection refused
+```
+
+Meaning: The destination rejected the connection because no service was accepting it on the requested port, or a firewall actively rejected it.
+
+Check Node Exporter:
+
+```bash
+sudo systemctl restart node_exporter
 ```
 
 Verify:
 
-```promql
-up{job="node-1"}
+```bash
+curl http://localhost:9100/metrics
 ```
 
-Expected:
+## Problem 3: Connection timed out
+
+Check:
+
+- Security group.
+- Network ACL.
+- VPC routing.
+- Correct private IP.
+- Network connectivity.
+
+## Problem 4: Grafana shows No Data
+
+Check Prometheus:
+
+```bash
+curl http://localhost:9090/api/v1/targets
+```
+
+Check data source URL:
 
 ```text
-1
+http://localhost:9090
 ```
 
-## 15. Useful URLs
+Test query:
 
-| Tool | URL |
+```promql
+up
+```
+
+## Problem 5: Alertmanager email not received
+
+Check:
+
+```bash
+curl -s http://localhost:9093/metrics | grep alertmanager_notifications
+```
+
+Check:
+
+- SMTP username and password.
+- SMTP server and port.
+- SES Sandbox or Production status.
+- Sender identity verification.
+- Recipient verification.
+- Alert grouping and repeat interval.
+- Alertmanager logs.
+
+---
+
+# 16. Important Systemd Commands
+
+## Prometheus
+
+```bash
+sudo systemctl start prometheus
+sudo systemctl stop prometheus
+sudo systemctl restart prometheus
+sudo systemctl status prometheus
+sudo systemctl enable prometheus
+sudo journalctl -u prometheus -n 100 --no-pager
+```
+
+## Alertmanager
+
+```bash
+sudo systemctl start alertmanager
+sudo systemctl stop alertmanager
+sudo systemctl restart alertmanager
+sudo systemctl status alertmanager
+sudo systemctl enable alertmanager
+sudo journalctl -u alertmanager -n 100 --no-pager
+```
+
+## Grafana
+
+```bash
+sudo systemctl start grafana-server
+sudo systemctl stop grafana-server
+sudo systemctl restart grafana-server
+sudo systemctl status grafana-server
+sudo systemctl enable grafana-server
+sudo journalctl -u grafana-server -n 100 --no-pager
+```
+
+## Node Exporter
+
+```bash
+sudo systemctl start node_exporter
+sudo systemctl stop node_exporter
+sudo systemctl restart node_exporter
+sudo systemctl status node_exporter
+sudo systemctl enable node_exporter
+sudo journalctl -u node_exporter -n 100 --no-pager
+```
+
+---
+
+# 17. Configuration Validation Commands
+
+| Component | Validation |
 |---|---|
-| Prometheus | `http://MONITORING-IP:9090` |
-| Prometheus Targets | `http://MONITORING-IP:9090/targets` |
-| Prometheus Alerts | `http://MONITORING-IP:9090/alerts` |
-| Prometheus Rules | `http://MONITORING-IP:9090/rules` |
-| Grafana | `http://MONITORING-IP:3000` |
-| Alertmanager | `http://MONITORING-IP:9093` |
+| Prometheus | `/opt/prometheus/promtool check config /opt/prometheus/prometheus.yml` |
+| Alert rules | `/opt/prometheus/promtool check rules /opt/prometheus/alert_rules.yml` |
+| Alertmanager | `/opt/alertmanager/amtool check-config /opt/alertmanager/alertmanager.yml` |
 
-## 16. Important Linux Paths
+Always validate configurations before restarting services.
 
-| Component | Path |
-|---|---|
-| Prometheus binary | `/opt/prometheus/prometheus` |
-| Prometheus config | `/opt/prometheus/prometheus.yml` |
-| Prometheus rules | `/opt/prometheus/alert_rules.yml` |
-| Prometheus tool | `/opt/prometheus/promtool` |
-| Alertmanager binary | `/opt/alertmanager/alertmanager` |
-| Alertmanager config | `/opt/alertmanager/alertmanager.yml` |
-| Alertmanager tool | `/opt/alertmanager/amtool` |
-| Node Exporter binary | `/usr/local/bin/node_exporter` |
-| Node Exporter service | `/etc/systemd/system/node_exporter.service` |
-| Grafana repository | `/etc/yum.repos.d/grafana.repo` |
+---
 
-## 17. Interview Questions
+# 18. Operational Monitoring Checklist
 
-1. What is Prometheus?
-2. What is Node Exporter?
-3. What is the difference between Prometheus and Grafana?
-4. How does Prometheus collect metrics from EC2?
-5. What is a scrape interval?
-6. What is a Prometheus target?
-7. What is PromQL?
-8. What does the `up` metric indicate?
-9. What happens when a monitored EC2 instance goes down?
-10. What is Alertmanager?
-11. How do you configure Prometheus as a Grafana data source?
-12. How do you create CPU and memory dashboards?
-13. How do you troubleshoot a DOWN target?
-14. How do you secure Prometheus and Node Exporter ports?
-15. How would you monitor 100 EC2 instances?
+Daily checks:
 
-## 18. Final Project Checklist
+```bash
+sudo systemctl status prometheus --no-pager
 
-- [ ] Node Exporter installed on Node 1.
-- [ ] Node Exporter installed on Node 2.
+sudo systemctl status alertmanager --no-pager
+
+sudo systemctl status grafana-server --no-pager
+
+curl -s http://localhost:9090/api/v1/targets
+
+curl -s http://localhost:9093/-/healthy
+```
+
+Check metrics:
+
+```promql
+up
+```
+
+Check CPU:
+
+```promql
+100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+```
+
+Check memory:
+
+```promql
+100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+```
+
+---
+
+# 19. Production Best Practices
+
+1. Use private IPs for internal monitoring.
+2. Restrict security group access.
+3. Enable persistent storage for Prometheus data.
+4. Configure Prometheus retention according to storage capacity.
+5. Monitor disk space on the monitoring EC2.
+6. Back up Prometheus and Alertmanager configuration files.
+7. Store SMTP credentials securely.
+8. Use appropriate alert thresholds.
+9. Avoid unnecessary high-cardinality labels.
+10. Monitor Prometheus and Grafana service health.
+11. Configure appropriate EC2 instance sizes as monitoring load grows.
+12. Use HTTPS and authentication for production access.
+13. Plan high availability for critical monitoring systems.
+
+---
+
+# 20. Interview Questions and Answers
+
+**Q1. What is Prometheus?**
+
+Prometheus is an open-source monitoring and alerting system that collects and stores time-series metrics.
+
+**Q2. What is Node Exporter?**
+
+Node Exporter exposes Linux hardware and operating system metrics for Prometheus.
+
+**Q3. What is Grafana?**
+
+Grafana is a visualization platform used to build dashboards using metrics from data sources such as Prometheus.
+
+**Q4. What is Alertmanager?**
+
+Alertmanager handles alerts generated by Prometheus and supports grouping, routing, silencing and notification delivery.
+
+**Q5. What is a scrape interval?**
+
+It defines how frequently Prometheus collects metrics from a target.
+
+**Q6. What is PromQL?**
+
+Prometheus Query Language is used to query and analyze time-series metrics.
+
+**Q7. What does the `up` metric indicate?**
+
+`up = 1` means the last scrape succeeded. `up = 0` means the scrape failed.
+
+**Q8. What happens when an EC2 instance becomes unavailable?**
+
+Prometheus scrape fails, `up` becomes zero, and the configured alert rule can trigger an InstanceDownAlert.
+
+**Q9. How do you troubleshoot a DOWN target?**
+
+Check the target IP, Node Exporter service, port 9100, security group, VPC routing and Prometheus scrape configuration.
+
+**Q10. How do you monitor multiple EC2 instances?**
+
+Install Node Exporter on each instance and configure each endpoint under Prometheus `scrape_configs`.
+
+---
+
+# 21. Final Project Completion Checklist
+
+- [ ] Two EC2 instances created.
+- [ ] Node Exporter installed on both instances.
 - [ ] Node Exporter services enabled.
-- [ ] Security groups configured securely.
-- [ ] Prometheus installed on Monitoring EC2.
-- [ ] Prometheus scrape configuration completed.
-- [ ] Both Node Exporter targets showing UP.
-- [ ] Alert rules configured and validated.
-- [ ] Alertmanager integrated.
-- [ ] Grafana installed.
+- [ ] Security groups configured.
+- [ ] Prometheus installed under `/opt/prometheus`.
+- [ ] Prometheus targets configured.
+- [ ] Both Node Exporter targets UP.
+- [ ] Alert rules configured.
+- [ ] Prometheus connected to Alertmanager.
+- [ ] Alertmanager installed under `/opt/alertmanager`.
+- [ ] Grafana installed and running.
 - [ ] Prometheus data source connected.
-- [ ] Node Exporter Full dashboard imported.
+- [ ] Node Exporter dashboard imported.
 - [ ] CPU, memory, disk and network metrics visible.
-- [ ] Instance Down alert tested.
-- [ ] Email notifications tested separately.
+- [ ] Instance-down alert tested.
+- [ ] Email notification configured and tested separately.
 
-**Project outcome:** Centralized EC2 monitoring using Prometheus, Node Exporter, Grafana and Alertmanager on AWS.
-```
+---
+
+# 22. Project Summary for Resume / Interview
+
+Implemented centralized AWS EC2 monitoring using Prometheus, Node Exporter, Grafana and Alertmanager. Configured Linux infrastructure metrics collection, Prometheus scrape targets, PromQL queries, CPU and instance availability alert rules, Grafana dashboards, and Alertmanager notification routing. Troubleshot monitoring connectivity, service availability, security group rules and alert delivery.
+
+**End of Documentation**
