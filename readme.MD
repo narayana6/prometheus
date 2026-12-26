@@ -86,7 +86,7 @@ systemctl start node_exporter
 
 
 
-
+=========================================
 # Prometheus & Grafana on AWS EC2
 ## Complete Installation, Configuration, Monitoring & Troubleshooting Guide
 
@@ -208,7 +208,7 @@ Installation directory:
 ## Node Exporter
 
 ```text
-/usr/local/bin/node_exporter
+/opt/node_exporter
 ```
 
 Systemd service:
